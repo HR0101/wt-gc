@@ -62,6 +62,7 @@ enum WtGcError: Error, Equatable, CustomStringConvertible {
   case commandFailed(command: String, detail: String)
   case commandTimedOut(String)
   case invalidPath(String)
+  case scanRootNotFound(String)
   case unreadableDirectory(String)
   case notCheckoutRoot(String)
   case fileOperation(operation: String, path: String, reason: String)
@@ -79,6 +80,9 @@ enum WtGcError: Error, Equatable, CustomStringConvertible {
       return "コマンドが時間内に終わりませんでした：\(command)"
     case .invalidPath(let path):
       return "パスを解決できません：\(path)"
+    case .scanRootNotFound(let path):
+      return "走査先のディレクトリがありません：\(path)．"
+        + "リポジトリを置いている場所を，--root PATH か環境変数 \(ScanRoot.variableName) で指定してください．"
     case .unreadableDirectory(let path):
       return "ディレクトリを読み取れません：\(path)"
     case .notCheckoutRoot(let path):
@@ -292,9 +296,14 @@ enum PathTool {
     (path as NSString).deletingLastPathComponent
   }
 
-  /// 先頭の ~ を展開する．
-  static func expandTilde(_ path: String) -> String {
-    (path as NSString).expandingTildeInPath
+  /// 先頭の ~ を展開する．シェルや git と同じ場所になるよう，環境変数 HOME を優先する．
+  static func expandTilde(
+    _ path: String, environment: [String: String] = ProcessInfo.processInfo.environment
+  ) -> String {
+    guard path == "~" || path.hasPrefix("~/"),
+      let home = environment["HOME"], home.hasPrefix("/")
+    else { return (path as NSString).expandingTildeInPath }
+    return (home as NSString).appendingPathComponent(String(path.dropFirst()))
   }
 
   static func exists(_ path: String) -> Bool {

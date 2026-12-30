@@ -562,7 +562,7 @@ struct SafetyTests {
   func pruneDefaultsToDryRun() async throws {
     #expect(
       try CommandLineParser.parse(["prune"])
-        == .prune(root: CommandLineParser.defaultRoot, options: PruneOptions()))
+        == .prune(root: nil, options: PruneOptions()))
     #expect(PruneOptions().shouldApply == false)
     #expect(throws: WtGcError.self) { try CommandLineParser.parse(["prune", "--apply", "--dry-run"]) }
     #expect(throws: WtGcError.self) { try CommandLineParser.parse(["prune", "--aply"]) }
@@ -887,6 +887,48 @@ struct AllocationAndStateTests {
     #expect(document.worktrees.map(\.branch) == ["main", "one"])
     // 値がない項目も，キーを省かずに null で出力する．
     #expect(String(decoding: data, as: UTF8.self).contains("\"prNumber\" : null"))
+  }
+
+  @Test("走査先は --root，WT_GC_ROOT，~/Projects の順に決まり，なければ指定方法を示す")
+  func scanRootFollowsPriority() async throws {
+    let fixture = try await GitFixture()
+    let other = fixture.base + "/other"
+    let explicit = fixture.base + "/explicit"
+    for path in [other, explicit] {
+      try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
+    }
+    let home = ["HOME": fixture.base]
+    let configured = home.merging([ScanRoot.variableName: "~/other"]) { _, new in new }
+    #expect(try ScanRoot.resolve(nil, environment: home) == fixture.root)
+    #expect(try ScanRoot.resolve(nil, environment: configured) == other)
+    #expect(try ScanRoot.resolve("~/explicit", environment: configured) == explicit)
+    let emptyVariable = home.merging([ScanRoot.variableName: ""]) { _, new in new }
+    #expect(try ScanRoot.resolve(nil, environment: emptyVariable) == fixture.root)
+
+    // 既定の場所がない人にも，次に何をすればよいかを伝える．
+    do {
+      let path = try ScanRoot.resolve(nil, environment: ["HOME": other])
+      Issue.record("走査先がないのに，\(path) が選ばれました．")
+    } catch {
+      let message = String(describing: error)
+      for expected in [other + "/Projects", "--root", ScanRoot.variableName] {
+        #expect(message.contains(expected))
+      }
+    }
+  }
+
+  @Test("~ は環境変数 HOME で展開し，使えない値のときは OS の情報を使う")
+  func tildeFollowsHomeVariable() {
+    let home = ["HOME": "/Users/a"]
+    #expect(PathTool.expandTilde("~", environment: home) == "/Users/a")
+    #expect(PathTool.expandTilde("~/x y", environment: home) == "/Users/a/x y")
+    #expect(PathTool.expandTilde("/tmp/~/x", environment: home) == "/tmp/~/x")
+    #expect(StateStore.fromEnvironment(home).directory == "/Users/a/.local/state/devflow")
+    let systemHome = ("~" as NSString).expandingTildeInPath
+    for invalidHome in ["", "relative"] {
+      #expect(PathTool.expandTilde("~", environment: ["HOME": invalidHome]) == systemHome)
+    }
+    #expect(PathTool.expandTilde("~root", environment: home) == "/var/root")
   }
 
   @Test("一部だけを走査しても，範囲外の worktree の情報は残る")

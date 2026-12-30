@@ -150,7 +150,8 @@ struct StateStore: Sendable {
     _ environment: [String: String] = ProcessInfo.processInfo.environment
   ) -> StateStore {
     let configured = environment[directoryVariableName].flatMap { $0.isEmpty ? nil : $0 }
-    return StateStore(directory: PathTool.expandTilde(configured ?? defaultDirectory))
+    return StateStore(
+      directory: PathTool.expandTilde(configured ?? defaultDirectory, environment: environment))
   }
 
   func save(_ document: WorktreesDocument) throws {

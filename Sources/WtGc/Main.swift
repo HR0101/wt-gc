@@ -4,7 +4,8 @@ import Foundation
 // MARK: - 引数の解析
 
 struct StatusOptions: Sendable, Equatable {
-  var root = CommandLineParser.defaultRoot
+  /// nil は，--root の指定がないことを表す．
+  var root: String?
   var maxDepth = ScanLimits.maxScanDepth
   var outputsJson = false
   var usesGh = true
@@ -15,14 +16,31 @@ struct StatusOptions: Sendable, Equatable {
 enum Command: Sendable, Equatable {
   case help
   case status(StatusOptions)
-  case prune(root: String, options: PruneOptions)
+  case prune(root: String?, options: PruneOptions)
   case env(path: String)
-  case health(root: String, outputsJson: Bool)
+  case health(root: String?, outputsJson: Bool)
+}
+
+/// 走査を始めるディレクトリを決める．--root，環境変数，既定の場所の順に優先する．
+enum ScanRoot {
+  static let variableName = "WT_GC_ROOT"
+  private static let defaultPath = "~/Projects"
+
+  /// 削除の範囲が実行場所で変わらないよう，見つからないときに現在のディレクトリは使わない．
+  static func resolve(
+    _ option: String?, environment: [String: String] = ProcessInfo.processInfo.environment
+  ) throws -> String {
+    let configured = environment[variableName].flatMap { $0.isEmpty ? nil : $0 }
+    let expanded = PathTool.expandTilde(
+      option ?? configured ?? defaultPath, environment: environment)
+    guard let path = PathTool.canonical(expanded) else {
+      throw WtGcError.scanRootNotFound(expanded)
+    }
+    return path
+  }
 }
 
 enum CommandLineParser {
-  static let defaultRoot = "~/Projects"
-
   static let helpText = """
     wt-gc：git worktree の棚卸し，キャッシュ減量，安全な削除を行う CLI
 
@@ -33,7 +51,7 @@ enum CommandLineParser {
       wt-gc health [--root PATH] [--json]
 
     オプション：
-      --root PATH     走査を始めるディレクトリ（既定：~/Projects）
+      --root PATH     走査を始めるディレクトリ（既定：WT_GC_ROOT，なければ ~/Projects）
       --max-depth N   最大探索深度（既定：4）
       --json          JSON で出力する
       --no-gh         gh による PR の確認を行わない
@@ -45,6 +63,7 @@ enum CommandLineParser {
       --path PATH     env の対象ディレクトリ（既定：現在のディレクトリ）
 
     環境変数：
+      WT_GC_ROOT          --root を省略したときの走査先
       DEVFLOW_STATE_DIR   状態ファイルの場所（既定：~/.local/state/devflow）
     """
 
@@ -77,7 +96,7 @@ enum CommandLineParser {
   }
 
   private static func parsePrune(_ reader: inout OptionReader) throws -> Command {
-    var root = defaultRoot
+    var root: String?
     var options = PruneOptions()
     var isDryRun = false
     var days: Int?
@@ -117,7 +136,7 @@ enum CommandLineParser {
   }
 
   private static func parseHealth(_ reader: inout OptionReader) throws -> Command {
-    var root = defaultRoot
+    var root: String?
     var outputsJson = false
     while let option = reader.next() {
       switch option {
@@ -375,15 +394,8 @@ struct CommandExecutor: Sendable {
     )
   }
 
-  private func resolveRoot(_ root: String) throws -> String {
-    guard let path = PathTool.canonical(PathTool.expandTilde(root)) else {
-      throw WtGcError.invalidPath(root)
-    }
-    return path
-  }
-
   private func runStatus(_ options: StatusOptions) async throws -> Int32 {
-    let root = try resolveRoot(options.root)
+    let root = try ScanRoot.resolve(options.root)
     let scanner = makeScanner(usesGh: options.usesGh, scope: .nonDefaultBranches)
     let discovery = try await scanner.discoverCheckouts(root: root, maxDepth: options.maxDepth)
     async let healthResult = healthMonitor.report(checkouts: discovery.checkouts)
@@ -408,10 +420,10 @@ struct CommandExecutor: Sendable {
     return ExitCode.success
   }
 
-  private func runPrune(root: String, options: PruneOptions) async throws -> Int32 {
+  private func runPrune(root: String?, options: PruneOptions) async throws -> Int32 {
     // キャッシュの減量は PR の状態に依存しないので，gh を呼ばない．
     let scanner = makeScanner(usesGh: !options.cachesOnly)
-    let scan = try await scanner.scan(root: try resolveRoot(root))
+    let scan = try await scanner.scan(root: try ScanRoot.resolve(root))
     let report = try await Pruner(scanner: scanner, stateStore: stateStore).run(
       scan: scan, options: options)
     print(PruneText.render(report, options: options))
@@ -426,9 +438,9 @@ struct CommandExecutor: Sendable {
     return ExitCode.success
   }
 
-  private func runHealth(root: String, outputsJson: Bool) async throws -> Int32 {
+  private func runHealth(root: String?, outputsJson: Bool) async throws -> Int32 {
     let discovery = try await makeScanner(usesGh: false).discoverCheckouts(
-      root: try resolveRoot(root), maxDepth: ScanLimits.maxScanDepth)
+      root: try ScanRoot.resolve(root), maxDepth: ScanLimits.maxScanDepth)
     let (report, notes) = await healthMonitor.report(
       checkouts: discovery.checkouts)
     if outputsJson {
