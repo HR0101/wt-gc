@@ -13,10 +13,17 @@ PR がマージまたはクローズされた `git worktree` を見つけ，安�
 ## 必要なもの
 
 - macOS 14 以降．動作を確かめたのは Apple シリコンの macOS 26 だけで，macOS 14・15 と Intel Mac では試していません．
-- Swift 6（Xcode 16 以降）と `git`．動作は Swift 6.4 で確かめました．
+- `git` と，ビルドに使う Swift 6（Xcode 16 以降か，同じ世代の Command Line Tools）．動作は Swift 6.4 で確かめました．
 - GitHub のリポジトリと，ログイン済みの [`gh`](https://cli.github.com/)．PR を確認できない worktree は削除しないため，`gh` がないと削除の候補は出ません．
 
 ## 導入
+
+```bash
+brew install HR0101/tap/wt-gc
+gh auth login   # gh にまだログインしていない場合だけ
+```
+
+Homebrew がソースからビルドし，`gh` も一緒に導入します．自分でビルドする場合は，次のようにします．
 
 ```bash
 git clone https://github.com/HR0101/wt-gc.git
@@ -24,9 +31,9 @@ cd wt-gc
 ./install.sh   # release ビルドの後，~/.local/bin/wt-gc に配置します
 ```
 
-`~/.local/bin` が `PATH` に入っていない場合は，追加してください．
+この場合，`~/.local/bin` が `PATH` に入っていなければ追加してください．
 
-最初に，リポジトリを置いている場所を指定します．省略したときは `~/Projects` を調べます．
+次に，リポジトリを置いている場所を指定します．省略したときは `~/Projects` を調べます．
 
 ```bash
 export WT_GC_ROOT="$HOME/src"   # ~/.zshrc などに書いておくと，毎回の --root を省けます

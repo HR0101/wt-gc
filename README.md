@@ -16,10 +16,17 @@ A macOS CLI that finds `git worktree` checkouts whose pull requests are already 
 ## Requirements
 
 - macOS 14 or later. It has only been tested on macOS 26 with Apple silicon, not on macOS 14 or 15 or on Intel Macs.
-- Swift 6 (Xcode 16 or later) and `git`. Tested with Swift 6.4.
+- `git`, and Swift 6 to build it (Xcode 16 or later, or the matching Command Line Tools). Tested with Swift 6.4.
 - Repositories hosted on GitHub, and [`gh`](https://cli.github.com/) logged in. A worktree is never removed unless its pull request can be checked, so without `gh` there is nothing to remove.
 
 ## Install
+
+```bash
+brew install HR0101/tap/wt-gc
+gh auth login   # only if you have not logged in to gh yet
+```
+
+Homebrew builds wt-gc from source and installs `gh` as well. To build it yourself instead:
 
 ```bash
 git clone https://github.com/HR0101/wt-gc.git
@@ -27,9 +34,9 @@ cd wt-gc
 ./install.sh   # builds a release binary and puts it in ~/.local/bin/wt-gc
 ```
 
-Add `~/.local/bin` to your `PATH` if it is not there yet.
+In that case, add `~/.local/bin` to your `PATH` if it is not there yet.
 
-Then tell wt-gc where you keep your repositories. The default is `~/Projects`.
+Next, tell wt-gc where you keep your repositories. The default is `~/Projects`.
 
 ```bash
 export WT_GC_ROOT="$HOME/src"   # put this in ~/.zshrc to avoid typing --root
