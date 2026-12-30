@@ -39,13 +39,13 @@
   "warnings": [
     {
       "kind": "stale_index_lock",
-      "path": "/Users/Rhara/Projects/CreateApp/ArkServer-foo/.git/index.lock",
+      "path": "/Users/you/Projects/CreateApp/ArkServer-foo/.git/index.lock",
       "ageSeconds": 920
     }
   ],
   "worktrees": [
     {
-      "path": "/Users/Rhara/Projects/CreateApp/ArkServer-foo",
+      "path": "/Users/you/Projects/CreateApp/ArkServer-foo",
       "repo": "ArkServer",
       "branch": "feature/foo",
       "dirty": false,
